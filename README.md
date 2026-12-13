@@ -10,3 +10,9 @@ go test ./...
 Use Go 1.27.1. Call `characters.Assemble(rig, catalog, preset)` with one compatible part per required slot. Supply stable IDs, bind poses, sources and rights. Load `actor.Parts()` and save `actor.Preset()` as JSON.
 
 Compile timed morph tracks with `actor.Compile(tracks)`. Use weights from 0 to 1 and absolute clip times. Call `pose = clip.Sample(cursor, pose)` on playback or seek. Start with a nil slice and reuse it per reader.
+
+## Releases
+
+This module has its own [version](VERSION). A release tag must match that file. The [SDK](https://github.com/TrogonEngine/trogon) tests compatible updates before adopting them.
+
+[Changelog](CHANGELOG.md) · [Release policy](https://github.com/TrogonEngine/trogon/blob/main/docs/versions.md)
