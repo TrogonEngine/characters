@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.0-alpha.3 - 2026-12-14
+
+### Added
+
+- feat: combine facial expression, gaze and speech with body motion (CHARACTERS-02) ([#3](https://github.com/TrogonEngine/characters/pull/3))
+
+[Full comparison](https://github.com/TrogonEngine/characters/compare/v0.1.0-alpha.2...v0.1.0-alpha.3)
+
 ## v0.1.0-alpha.2 - 2026-12-14
 
 ### Added
