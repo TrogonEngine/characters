@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.0-alpha.2 - 2026-12-14
+
+### Added
+
+- feat: import character parts from glTF (CHARACTERS-01) ([#2](https://github.com/TrogonEngine/characters/pull/2))
+
+[Full comparison](https://github.com/TrogonEngine/characters/compare/v0.1.0-alpha.1...v0.1.0-alpha.2)
+
 ## v0.1.0-alpha.1 - 2026-12-13
 
 - Assemble modular characters and sample facial animation at the audio cursor.
