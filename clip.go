@@ -60,6 +60,12 @@ func (c *Character) Compile(tracks []Track) (*Clip, error) {
 // hold their first and last values outside the keyed interval.
 func (c *Clip) Sample(at time.Duration, dst []Weight) []Weight {
 	dst = append(dst[:0], c.base...)
+	c.apply(at, dst)
+	return dst
+}
+
+// apply overwrites only the tracked controls of a base pose.
+func (c *Clip) apply(at time.Duration, dst []Weight) {
 	for i, keys := range c.keys {
 		if len(keys) == 0 {
 			continue
@@ -78,5 +84,4 @@ func (c *Clip) Sample(at time.Duration, dst []Weight) []Weight {
 			dst[i].Value = a.Value + (b.Value-a.Value)*t
 		}
 	}
-	return dst
 }
