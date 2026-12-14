@@ -13,6 +13,8 @@ Import parts from self-contained glTF or GLB with `characters.ImportGLTF(data, o
 
 Compile timed morph tracks with `actor.Compile(tracks)`. Use weights from 0 to 1 and absolute clip times. Call `pose = clip.Sample(cursor, pose)` on playback or seek. Start with a nil slice and reuse it per reader.
 
+Combine expression tracks, blinks, gaze and timed visemes with `actor.Perform(script)` and call `perf.Sample(cursor, &frame)`. Speech owns the mouth while a viseme is active, blinks own the lids and expression the rest; `Script.Order` changes that precedence. Gaze turns the eyes within their limits and returns the remainder as a clamped head offset. `Performer` samples any `Body` at the same cursor and leaves its pose unchanged. Frames depend only on the cursor, so replay, seek and pause match a continuous run.
+
 ## Releases
 
 This module has its own [version](VERSION). A release tag must match that file. The [SDK](https://github.com/TrogonEngine/trogon) tests compatible updates before adopting them.
