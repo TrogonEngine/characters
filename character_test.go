@@ -11,7 +11,7 @@ import (
 )
 
 func fixture() (Rig, []Part, Preset) {
-	r := Rig{"base", "pose", []Slot{{"face", false}, {"hat", true}, {"eyes", false}}}
+	r := Rig{"base", "pose", []Slot{{ID: "face"}, {ID: "hat", Optional: true}, {ID: "eyes"}}}
 	p := []Part{
 		{"eyes", "eyes", "base", "pose", "eye data", "synthetic", []string{"blink"}},
 		{"face", "face", "base", "pose", "face data", "synthetic", []string{"smile", "blink", "aa"}},

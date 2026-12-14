@@ -21,9 +21,12 @@ type Rig struct {
 }
 
 // Slot accepts at most one part. Empty slots must be explicitly optional.
+// Attach names the joint that imported parts must be skinned to or nested
+// under, such as eyes and teeth under the head.
 type Slot struct {
 	ID       string `json:"id"`
 	Optional bool   `json:"optional,omitempty"`
+	Attach   string `json:"attach,omitempty"`
 }
 
 // Part references an asset by stable ID. Source and Rights record provenance
