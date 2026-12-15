@@ -20,3 +20,5 @@ Combine expression tracks, blinks, gaze and timed visemes with `actor.Perform(sc
 This module has its own [version](VERSION). A release tag must match that file. The [SDK](https://github.com/TrogonEngine/trogon) tests compatible updates before adopting them.
 
 [Changelog](CHANGELOG.md) · [Release policy](https://github.com/TrogonEngine/trogon/blob/main/docs/versions.md)
+
+[MIT license](LICENSE)
