@@ -53,7 +53,7 @@ Give an entity with a transform a `characters.character` that names the preset a
 - Each tick moves the script's cursor on and writes its weights to the `gfx.morph_weights` of every part, by name. `Play`, `Seek`, `Playing` and `Loop` control it. The cursor is in the component and counts ticks, so replays, saves and restored checkpoints give the same weights, with a renderer or without.
 - Each joint is an entity with a `world.transform` relative to its parent. Move them after `characters.perform` and before `world.propagate`; `Cast.Joints` finds them. Rigid parts hang on the joint of their slot's `attach`.
 - The gaze is in the component's `eyes` and `head`, yaw and pitch. `presence.Turn` makes a rotation of either, for you to put on the joints.
-- Parts with a `Skin` are drawn with one palette for each character. The renderer takes 64 palettes; of more characters the nearest get one, and the rest stand at rest. Name other systems that fill the frame packet, such as `terrain.draw`, in `cfg.DrawAfter`.
+- Parts with a `Skin` are drawn with one palette for each character, and with the LODs of their mesh. A frame has room for `gfx.MaxFrameJoints`, about 1,000 characters of 60 joints; of more the nearest are posed and the rest stand at rest. Far characters cost less: joints that show smaller than `cfg.Detail` pixels follow the ones above them, and beyond some 100 m a new pose comes every two to four ticks. Name other systems that fill the frame packet, such as `terrain.draw`, in `cfg.DrawAfter`.
 
 `presence.Of(w)` answers for a world: `Frame`, `Done`, and `Err` with the preset, part, morph or script that is unknown. Such a character is logged once. Edit worlds show no characters, because only ticks make them.
 

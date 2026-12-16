@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"uuid"
 
@@ -33,6 +34,9 @@ type drawer struct {
 	changes uint64
 	alpha   float32
 	moving  bool // a joint drawn is between two poses
+	tick    uint64
+	cast    map[uuid.UUID]*posed
+	reach   map[*rig][]float32 // of each joint, see measure
 
 	// Scratch of a frame. The store and the views are borrowed for it.
 	store     world.Store                                               //god3:borrowed
@@ -42,6 +46,7 @@ type drawer struct {
 	actors    []actor
 	index     map[uuid.UUID]int // into actors
 	parts     []drawn
+	order     []int32 // actors, the nearest first
 	withChar  []core.ComponentID
 	visitChar func(world.Entity) bool
 }
@@ -60,8 +65,17 @@ type actor struct {
 	id      uuid.UUID
 	rig     *rig
 	at      world.GlobalTransform // of its skinned parts
-	far     float32               // from the eye, squared
+	size    float32               // pixels that a metre of it takes up, at most
 	palette uint32                // in the packet, from 1; 0 is none left
+}
+
+// posed is what is kept of a character from frame to frame.
+type posed struct {
+	rig    *rig
+	joints []world.Entity // as they were found
+	skin   []mgl32.Mat4   // relative to its parts
+	tick   uint64         // that skin is of
+	seen   uint64         // the last frame with it
 }
 
 // drawn is an instance of a skinned part.
@@ -72,6 +86,7 @@ type drawn struct {
 
 func (d *drawer) init(p *Plugin) {
 	d.p, d.skins, d.index = p, map[core.Text]*skin{}, map[uuid.UUID]int{}
+	d.cast, d.reach = map[uuid.UUID]*posed{}, map[*rig][]float32{}
 	d.withChar = []core.ComponentID{CharacterComponentID}
 	d.visitChar = d.request
 }
@@ -93,8 +108,11 @@ func (d *drawer) run(ctx *core.SystemCtx, w *core.World, s world.Store) {
 	if r != d.r {
 		d.renderer(r)
 	}
+	if w != d.w || w.Epoch() != d.epoch {
+		clear(d.cast)
+	}
 	d.w, d.frame, d.epoch, d.changes = w, frame, w.Epoch(), s.Changes()
-	d.alpha, d.moving = ctx.Time().Alpha, false
+	d.alpha, d.moving, d.tick = ctx.Time().Alpha, false, ctx.Time().Tick
 	if w.Mode() != core.WorldPlay {
 		return
 	}
@@ -237,6 +255,7 @@ func (d *drawer) upload() {
 					_ = d.r.DestroyMesh(k.id)
 				}
 				k.id, err = id, warning
+				d.measure(k.part.rig, &data)
 			}
 		}
 		d.fail(k, err)
@@ -286,11 +305,23 @@ func (d *drawer) find(p *gfx.FramePacket) {
 // pose adds the palettes, for the nearest characters when there are too
 // many, and puts them on the instances.
 func (d *drawer) pose(p *gfx.FramePacket) {
-	if room := max(gfx.MaxPalettes-len(p.Palettes), 0); len(d.actors) > room {
-		d.nearest(p, room)
-	} else {
-		for i := range d.actors {
-			d.palette(p, &d.actors[i])
+	d.order = d.order[:0]
+	joints := len(p.Joints)
+	for i := range d.actors {
+		a := &d.actors[i]
+		d.order = append(d.order, int32(i))
+		a.size = size(p.Views, a.at.Position)
+		joints += len(a.rig.joints)
+	}
+	if joints > gfx.MaxFrameJoints {
+		slices.SortFunc(d.order, func(i, j int32) int {
+			a, b := &d.actors[i], &d.actors[j]
+			return cmp.Or(cmp.Compare(b.size, a.size), bytes.Compare(a.id[:], b.id[:]))
+		})
+	}
+	for _, i := range d.order {
+		if a := &d.actors[i]; len(p.Joints)+len(a.rig.joints) <= gfx.MaxFrameJoints {
+			d.palette(p, a)
 		}
 	}
 	for _, in := range d.parts {
@@ -298,50 +329,116 @@ func (d *drawer) pose(p *gfx.FramePacket) {
 			p.Instances[in.instance].Mesh, p.Instances[in.instance].Palette = in.mesh, n
 		}
 	}
-}
-
-// nearest poses the room actors that are closest to the first view.
-func (d *drawer) nearest(p *gfx.FramePacket, room int) {
-	var eye mgl32.Vec3
-	if len(p.Views) > 0 {
-		// The view matrix is a rotation and a translation.
-		v := &p.Views[0].View
-		for i := range 3 {
-			eye[i] = -(v[4*i]*v[12] + v[4*i+1]*v[13] + v[4*i+2]*v[14])
-		}
-	}
-	for i := range d.actors {
-		to := d.actors[i].at.Position.Sub(eye)
-		d.actors[i].far = to.Dot(to)
-	}
-	rank := func(a, b *actor) int { return cmp.Or(cmp.Compare(a.far, b.far), bytes.Compare(a.id[:], b.id[:])) }
-	for range room {
-		var best *actor
-		for i := range d.actors {
-			if a := &d.actors[i]; a.palette == 0 && (best == nil || rank(a, best) < 0) {
-				best = a
+	if len(d.cast) > 2*len(d.actors) {
+		for id, c := range d.cast {
+			if c.seen != d.frame {
+				delete(d.cast, id)
 			}
 		}
-		d.palette(p, best)
 	}
 }
 
-// palette adds the skin matrices of a character, relative to its parts.
+// size is how many pixels a metre at a point takes up in the view where
+// that is most. A view that does not say how high it is counts as 1080.
+func size(views []gfx.View, at mgl32.Vec3) float32 {
+	if len(views) == 0 {
+		return math.MaxFloat32
+	}
+	var most float32
+	for i := range views {
+		// The view matrix is a rotation and a translation.
+		v := &views[i]
+		to := v.View.Mul4x1(at.Vec4(1)).Vec3()
+		most = max(most, mgl32.Abs(v.Proj[5])*float32(cmp.Or(v.Height, 1080))/2/max(to.Len(), .01))
+	}
+	return most
+}
+
+// measure notes how far from each joint of a rig a mesh reaches that is
+// bound to it or to those below it.
+func (d *drawer) measure(r *rig, m *gfx.MeshData) {
+	reach := d.reach[r]
+	if reach == nil {
+		reach = make([]float32, len(r.joints))
+		d.reach[r] = reach
+	}
+	pivot := make([]mgl32.Vec3, len(r.joints))
+	for i := range r.joints {
+		pivot[i] = r.joints[i].inverse.Inv().Col(3).Vec3()
+	}
+	n := m.Format.Floats()
+	for v, in := range m.Skin {
+		at := mgl32.Vec3(m.Vertices[v*n:][:3])
+		for k, j := range in.Joints {
+			if in.Weights[k] == 0 {
+				continue
+			}
+			for i := int(j); i >= 0; i = r.joints[i].parent {
+				reach[i] = max(reach[i], at.Sub(pivot[i]).Len())
+			}
+		}
+	}
+}
+
+// still is how many pixels a character may move against its place between
+// two poses, and quick how many metres it does in a second.
+const (
+	still    = 1
+	quick    = 3
+	maxTicks = 4
+)
+
+// palette adds the skin matrices of a character, relative to its parts. One
+// far away has a new pose only every few ticks, and its small joints follow
+// the larger ones.
 func (d *drawer) palette(p *gfx.FramePacket, a *actor) {
-	n := len(p.Palettes)
-	p.Palettes = slices.Grow(p.Palettes, 1)[:n+1]
-	pal := &p.Palettes[n]
-	a.palette, pal.Count = uint32(n+1), uint32(len(a.rig.joints))
-	inv := inverse(&a.at)
+	c := d.cast[a.id]
+	if c == nil {
+		c = &posed{}
+		d.cast[a.id] = c
+	}
+	rate := d.w.App().Clock().TickRate()
+	scale := max(mgl32.Abs(a.at.Scale[0]), mgl32.Abs(a.at.Scale[1]), mgl32.Abs(a.at.Scale[2]))
+	every := uint64(min(max(still*float32(rate)/(quick*scale*a.size), 1), maxTicks))
+	fresh := c.rig == a.rig && c.tick <= d.tick && d.tick-c.tick < every
+	if every == 1 || !fresh {
+		d.skin(c, a, d.p.cfg.Detail/(a.size*scale))
+		// Characters take turns: the first pose says when the next ones are.
+		turn := d.tick
+		for _, b := range a.id {
+			turn += uint64(b)
+		}
+		c.tick = d.tick - min(turn%every, d.tick)
+	}
+	c.seen = d.frame
+	var joints []mgl32.Mat4
+	a.palette, joints = p.AddPalette(len(c.skin))
+	copy(joints, c.skin)
+}
+
+// skin poses a character. Joints that reach no further than small metres
+// stay as they are bound to the one above.
+func (d *drawer) skin(c *posed, a *actor, small float32) {
+	n := len(a.rig.joints)
+	if c.rig != a.rig {
+		*c = posed{rig: a.rig, joints: make([]world.Entity, n), skin: make([]mgl32.Mat4, n)}
+	}
+	inv, reach := inverse(&a.at), d.reach[a.rig]
 	for i := range a.rig.joints {
 		j := &a.rig.joints[i]
-		pal.Matrices[i] = mgl32.Ident4() // at rest, for a joint that is gone
-		e, ok := d.store.Lookup(pieceID(JointPiece, a.id, j.seed))
-		if !ok {
+		if j.parent >= 0 && reach[i] <= small {
+			c.skin[i] = c.skin[j.parent]
 			continue
 		}
-		if at, ok := d.placed(e); ok {
-			pal.Matrices[i] = mulAffine(mulAffine(inv, matrix(&at)), j.inverse)
+		c.skin[i] = mgl32.Ident4() // at rest, for a joint that is gone
+		if !d.store.Alive(c.joints[i]) {
+			var ok bool
+			if c.joints[i], ok = d.store.Lookup(pieceID(JointPiece, a.id, j.seed)); !ok {
+				continue
+			}
+		}
+		if at, ok := d.placed(c.joints[i]); ok {
+			c.skin[i] = mulAffine(mulAffine(inv, matrix(&at)), j.inverse)
 		}
 	}
 }
