@@ -98,8 +98,7 @@ func (p *part) skinned(mesh *assets.Mesh, model *assets.Model) (data gfx.MeshDat
 	if data, err = mesh.MeshData(); err != nil {
 		return data, nil, err
 	}
-	// Levels of detail and meshlets are for rigid meshes.
-	data.LODs, data.Meshlets = nil, nil
+	data.Meshlets = nil // for rigid meshes
 	data.Skin = make([]gfx.Influence, len(b.Vertices))
 	for i, v := range b.Vertices {
 		in := gfx.Influence{Weights: v.Weights}

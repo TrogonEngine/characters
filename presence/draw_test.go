@@ -2,9 +2,11 @@ package presence
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"strings"
 	"testing"
+	"uuid"
 
 	"github.com/go-gl/mathgl/mgl32"
 	"github.com/trogonengine/characters"
@@ -16,7 +18,7 @@ import (
 // skinPoint is where an instance puts a point bound to one joint, in the
 // world.
 func skinPoint(p *gfx.FramePacket, in gfx.Instance, joint int, v mgl32.Vec3) mgl32.Vec3 {
-	return in.Transform.Mul4(p.Palettes[in.Palette-1].Matrices[joint]).Mul4x1(v.Vec4(1)).Vec3()
+	return in.Transform.Mul4(p.Joints[p.Palettes[in.Palette-1].First+uint32(joint)]).Mul4x1(v.Vec4(1)).Vec3()
 }
 
 func TestSkinsReachThePacket(t *testing.T) {
@@ -213,20 +215,115 @@ func TestSkinsThatComeLateOrNever(t *testing.T) {
 	}
 }
 
+// extend gives the skeleton of a config more joints, which move nothing.
+func extend(cfg *Config, joints int) {
+	for i := len(cfg.Rigs[0].Joints); i < joints; i++ {
+		cfg.Rigs[0].Joints = append(cfg.Rigs[0].Joints, Joint{Name: fmt.Sprint("extra", i), Parent: i - 1, Rest: world.IdentityTransform(), InverseBind: mgl32.Ident4()})
+	}
+}
+
 func TestNearestCharactersHavePalettes(t *testing.T) {
-	g := newTestRig(t, testConfig(t), screen)
-	for n := range gfx.MaxPalettes + 10 {
+	cfg := testConfig(t)
+	extend(&cfg, gfx.MaxPaletteJoints)
+	g := newTestRig(t, cfg, screen)
+	const room = gfx.MaxFrameJoints / gfx.MaxPaletteJoints
+	for n := range room + 10 {
 		g.add(n, "guide", "")
 	}
-	g.scene.eye = mgl32.Vec3{200, 1.6, 0}
+	g.scene.eye = mgl32.Vec3{2000, 1.6, 0}
 	g.tick(2)
-	if got := len(g.packet().Palettes); got != gfx.MaxPalettes {
+	if got := len(g.packet().Palettes); got != room {
 		t.Fatalf("%d palettes", got)
 	}
-	for n := range gfx.MaxPalettes + 10 {
-		in := g.instances(n, "body")[0]
+	in := map[uuid.UUID]gfx.Instance{}
+	for _, i := range g.packet().Instances {
+		in[i.Entity] = i
+	}
+	for n := range room + 10 {
+		in := in[PartID(charID(n), "human", "body")]
 		if skinned := in.Palette != 0; skinned != (n >= 10) || !skinned && in.Mesh != rigid(bodyMesh) {
 			t.Errorf("character %d at %d m has palette %d and mesh %d", n, n, in.Palette, in.Mesh)
+		}
+	}
+}
+
+// Far away the joints that show least move with those above them, and near
+// by, or with Detail 0, every one moves.
+func TestSmallJointsFollow(t *testing.T) {
+	for _, c := range []struct {
+		far, detail float32
+		turns       bool
+	}{{10, 4, true}, {300, 4, true}, {600, 4, false}, {600, 0, true}} {
+		cfg := testConfig(t)
+		cfg.Detail = c.detail
+		g := newTestRig(t, cfg, screen)
+		g.add(0, "guide", "")
+		g.scene.eye = mgl32.Vec3{0, 1, c.far}
+		g.tick(2)
+		joints := g.cast().Joints(charID(0), nil)
+		g.s.Get(joints[0], world.TransformComponentID).(*world.Transform).Position[0] += 1 // and all the others with it
+		g.s.Get(joints[3], world.TransformComponentID).(*world.Transform).Rotation = Turn(mgl32.Vec2{math.Pi / 2, 0})
+		g.tick(6)
+		// The mesh has its vertices on the ground, 1.75 m from the head.
+		nose, want := mgl32.Vec3{0, 1.75, 0.125}, mgl32.Vec3{1, 1.75, 0.125}
+		if c.turns {
+			want = mgl32.Vec3{1.125, 1.75, 0}
+		}
+		if got := skinPoint(g.packet(), g.instances(0, "plain")[0], 3, nose); !closeTo(got, want) {
+			t.Errorf("from %v m with detail %v the nose is at %v, want %v", c.far, c.detail, got, want)
+		}
+	}
+}
+
+// A far character has a new pose every few ticks, in turns with the others.
+// Once the world rests it is drawn as it is.
+func TestFarPosesAreKept(t *testing.T) {
+	const n = 40
+	for _, c := range []struct {
+		far    float32
+		atOnce int // new poses in a tick, at most
+	}{{20, n}, {400, n/4 + 6}} {
+		cfg := testConfig(t)
+		cfg.Detail = 0
+		g := newTestRig(t, cfg, screen)
+		for i := range n {
+			g.add(i, "guide", "")
+		}
+		g.scene.eye = mgl32.Vec3{0, 1, c.far}
+		g.tick(8)
+		pose := func(i int) mgl32.Vec3 { return skinPoint(g.packet(), g.instances(i, "body")[0], 1, mgl32.Vec3{}) }
+		turn := func(angle float32) {
+			for i := range n {
+				g.s.Get(g.cast().Joints(charID(i), nil)[1], world.TransformComponentID).(*world.Transform).Position[0] = angle
+			}
+		}
+		was := make([]mgl32.Vec3, n)
+		for i := range n {
+			was[i] = pose(i)
+		}
+		total := 0
+		for tick := range 16 {
+			turn(float32(tick+1) * .01)
+			g.tick(1)
+			now := 0
+			for i := range n {
+				if p := pose(i); p != was[i] {
+					now++
+					was[i] = p
+				}
+			}
+			if total += now; now > c.atOnce || now == 0 {
+				t.Errorf("from %v m tick %d has %d new poses", c.far, tick, now)
+			}
+		}
+		if want := 16 * n; c.far < 100 && total != want || c.far > 100 && total != want/4 {
+			t.Errorf("from %v m there were %d new poses in 16 ticks", c.far, total)
+		}
+		g.tick(6)
+		for i := range n {
+			if got, want := pose(i), (mgl32.Vec3{float32(i) + .16, 0, 0}); !closeTo(got, want) {
+				t.Errorf("from %v m character %d rests at %v, want %v", c.far, i, got, want)
+			}
 		}
 	}
 }
@@ -263,7 +360,7 @@ func TestDrawAllocs(t *testing.T) {
 	g.tick(5)
 	p, _ := g.app.MustResource[*gfx.Packets]().Front()
 	if n := testing.AllocsPerRun(50, func() {
-		p.Palettes = p.Palettes[:0]
+		p.Palettes, p.Joints = p.Palettes[:0], p.Joints[:0]
 		g.p.draw.draw(nil, g.s, p)
 	}); n != 0 {
 		t.Errorf("a frame allocates %v times", n)
@@ -273,13 +370,26 @@ func TestDrawAllocs(t *testing.T) {
 	}
 }
 
+// BenchmarkDraw100 poses a hundred characters for a frame, one tick after
+// the last, seen from near by and from ever further.
 func BenchmarkDraw100(b *testing.B) {
-	g := crowd(b, screen)
-	p, _ := g.app.MustResource[*gfx.Packets]().Front()
-	b.ReportAllocs()
-	for b.Loop() {
-		p.Palettes = p.Palettes[:0]
-		g.p.draw.draw(nil, g.s, p)
+	for _, far := range []float32{0, 50, 150, 400} {
+		b.Run(fmt.Sprint(far, "m"), func(b *testing.B) {
+			g := crowd(b, screen)
+			g.scene.eye = mgl32.Vec3{50, 1, far}
+			g.tick(1)
+			for i, reach := 4, g.p.draw.reach[g.p.cat.presets[text("guide")].rig]; i < len(reach); i++ {
+				reach[i] = []float32{.5, .3, .1, .08, .05}[i%5] // limbs, hands and fingers
+			}
+			clear(g.p.draw.cast)
+			p, _ := g.app.MustResource[*gfx.Packets]().Front()
+			b.ReportAllocs()
+			for b.Loop() {
+				g.p.draw.tick++
+				p.Palettes, p.Joints = p.Palettes[:0], p.Joints[:0]
+				g.p.draw.draw(nil, g.s, p)
+			}
+		})
 	}
 }
 

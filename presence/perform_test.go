@@ -603,9 +603,7 @@ func TestCharacterFields(t *testing.T) {
 // 52 morphs, all talking.
 func crowd(b *testing.B, with plugins) *testRig {
 	cfg := testConfig(b)
-	for i := len(cfg.Rigs[0].Joints); i < 60; i++ {
-		cfg.Rigs[0].Joints = append(cfg.Rigs[0].Joints, Joint{Name: fmt.Sprint("extra", i), Parent: i - 1, Rest: world.IdentityTransform(), InverseBind: mgl32.Ident4()})
-	}
+	extend(&cfg, 60)
 	for i := len(cfg.Parts[1].Morphs); i < 52; i++ {
 		cfg.Parts[1].Morphs = append(cfg.Parts[1].Morphs, fmt.Sprint("morph", i))
 	}

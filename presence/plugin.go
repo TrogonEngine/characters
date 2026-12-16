@@ -74,13 +74,17 @@ type Config struct {
 	// that have no order with it yet, such as terrain.draw. Without any,
 	// skinned parts are drawn rigid, at rest.
 	DrawAfter []string
+	// Detail is how small a part of a character gets on the screen, in
+	// pixels, before its joints stop moving on their own: fingers and toes
+	// first. 0 poses every joint at any distance.
+	Detail float32
 	// Log receives each refused character and broken skin once; nil is
 	// slog.Default().
 	Log *slog.Logger
 }
 
 // DefaultConfig has an empty catalog and draws after scenerender.
-func DefaultConfig() Config { return Config{DrawAfter: []string{systemExtract}} }
+func DefaultConfig() Config { return Config{DrawAfter: []string{systemExtract}, Detail: 4} }
 
 // Plugin is the characters plugin. It requires the world store; the renderer
 // and the assets are optional.
@@ -116,6 +120,9 @@ func (*Plugin) OptionalAfter() []core.Capability {
 
 // Build registers the components, a Cast on every world and the systems.
 func (p *Plugin) Build(app *core.App) error {
+	if !(p.cfg.Detail >= 0) || !finite(p.cfg.Detail) {
+		return fmt.Errorf("%s: Detail is %v pixels", ID, p.cfg.Detail)
+	}
 	var err error
 	if p.cat, err = newCatalog(&p.cfg); err != nil {
 		return fmt.Errorf("%s: %w", ID, err)

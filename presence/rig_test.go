@@ -191,7 +191,7 @@ func (r *fakeRenderer) CreateMesh(m *gfx.MeshData) (gfx.MeshID, error) {
 	if r.fail != nil {
 		return 0, r.fail
 	}
-	if len(m.Skin)*m.Format.Floats() != len(m.Vertices) || len(m.LODs)+len(m.Meshlets) > 0 {
+	if len(m.Skin)*m.Format.Floats() != len(m.Vertices) || len(m.Meshlets) > 0 {
 		r.errs = append(r.errs, fmt.Errorf("mesh %q has %d influences", m.Label, len(m.Skin)))
 	}
 	r.last++
@@ -243,7 +243,7 @@ func (p *scenePlugin) Build(app *core.App) error {
 		Run: func(ctx *core.SystemCtx, _ *core.World, s world.Store) {
 			pk := ctx.MustResource[*gfx.Packets]()
 			if pk.Extract(ctx.Time()) {
-				pk.Back().Views = append(pk.Back().Views, gfx.View{View: mgl32.Translate3D(-p.eye[0], -p.eye[1], -p.eye[2])})
+				pk.Back().Views = append(pk.Back().Views, gfx.View{Height: 1080, View: mgl32.Translate3D(-p.eye[0], -p.eye[1], -p.eye[2]), Proj: gfx.PerspectiveReverseZ(1, 16./9, .1)})
 				p.extract(ctx, s, pk.Back())
 			}
 		}})
