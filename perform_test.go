@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"math"
 	"math/rand/v2"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -342,5 +343,50 @@ func TestInvalidScripts(t *testing.T) {
 				t.Fatalf("got %v, %v", p, err)
 			}
 		})
+	}
+}
+
+// From its length on a performance stays as it is, and not before.
+func TestPerformanceLength(t *testing.T) {
+	actor, err := Assemble(Rig{ID: "r", BindPose: "b", Slots: []Slot{{ID: "s"}}},
+		[]Part{{ID: "p", Slot: "s", Rig: "r", BindPose: "b", Source: "x", Rights: "x", Morphs: []string{"a", "b", "lid"}}}, Preset{ID: "c", Parts: []string{"p"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name   string
+		script Script
+		want   time.Duration
+	}{
+		{"empty", Script{}, 0},
+		{"expression", Script{Expression: []Track{{Morph: "a", Keys: []Key{{At: 10 * ms}, {At: 70 * ms, Value: 1}}}}}, 70 * ms},
+		{"speech", Script{Speech: Speech{Blend: 20 * ms, Cues: []Cue{{At: 30 * ms, Viseme: "a", Weight: 1}, {At: 60 * ms}}}}, 80 * ms},
+		{"blink", Script{Blink: Blink{Morph: "lid", Starts: []time.Duration{0, 50 * ms}, Close: 10 * ms, Open: 30 * ms}}, 90 * ms},
+		{"gaze", Script{Gaze: Gaze{Eyes: Angles{1, 1}, Looks: []Look{{Target: [3]float64{0, 0, 1}}, {At: 40 * ms, Target: [3]float64{1, 0, 1}}}}}, 40 * ms},
+		{"the latest", Script{Expression: []Track{{Morph: "a", Keys: []Key{{At: 10 * ms, Value: 1}}}}, Blink: Blink{Morph: "lid", Starts: []time.Duration{0}, Close: 10 * ms, Open: 30 * ms}}, 40 * ms},
+		{"all time", Script{Speech: Speech{Blend: ms, Cues: []Cue{{At: math.MaxInt64, Viseme: "a", Weight: 1}}}}, math.MaxInt64},
+	} {
+		p, err := actor.Perform(c.script)
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if got := p.Length(); got != c.want {
+			t.Errorf("%s lasts %v, want %v", c.name, got, c.want)
+			continue
+		}
+		var end, at Frame
+		p.Sample(c.want, &end)
+		if c.want > 0 && c.want < time.Hour {
+			if p.Sample(c.want-ms, &at); reflect.DeepEqual(at, end) {
+				t.Errorf("%s is over before its end", c.name)
+			}
+		}
+		if c.want < time.Hour {
+			for _, more := range []time.Duration{1, ms, time.Second, time.Hour} {
+				if p.Sample(c.want+more, &at); !reflect.DeepEqual(at, end) {
+					t.Errorf("%s changes %v after its end", c.name, more)
+				}
+			}
+		}
 	}
 }

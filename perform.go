@@ -246,7 +246,36 @@ func (p *Performance) Sample(at time.Duration, dst *Frame) {
 	dst.Eyes, dst.Head = p.sampleGaze(at)
 }
 
-func mix(a, b, t float64) float64 { return a + (b-a)*t }
+// mix rounds the product by itself, so that no platform fuses it with the
+// sum and gets other bits.
+func mix(a, b, t float64) float64 { return a + float64((b-a)*t) }
+
+// Length is the cursor from which on the frame no longer changes: when the
+// last key, crossfade, blink and look are over.
+func (p *Performance) Length() time.Duration {
+	var end time.Duration
+	until := func(at, more time.Duration) {
+		if at > math.MaxInt64-more {
+			at, more = math.MaxInt64, 0
+		}
+		end = max(end, at+more)
+	}
+	for _, keys := range p.expr.keys {
+		if n := len(keys); n > 0 {
+			until(keys[n-1].At, 0)
+		}
+	}
+	if n := len(p.cues); n > 0 {
+		until(p.cues[n-1].at, p.blend)
+	}
+	if n := len(p.blinks); n > 0 {
+		until(p.blinks[n-1], p.close+p.open)
+	}
+	if n := len(p.gaze.Looks); n > 0 {
+		until(p.gaze.Looks[n-1].At, 0)
+	}
+	return end
+}
 
 func (p *Performance) sampleSpeech(at time.Duration, w []Weight) {
 	j := sort.Search(len(p.cues), func(j int) bool { return p.cues[j].at > at }) - 1

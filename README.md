@@ -1,6 +1,6 @@
 # Trogon Characters
 
-Assemble characters from interchangeable parts and play their faces: expressions, blinks, gaze and speech, all sampled at the audio cursor. It needs no renderer, audio device or asset loader.
+Assemble characters from interchangeable parts and play their faces: expressions, blinks, gaze and speech, all sampled at the audio cursor. It needs no renderer, audio device or asset loader. A plugin puts the characters in a game.
 
 [Documentation](https://trogonengine.github.io/docs/characters/) · [All modules](https://trogonengine.github.io/docs/#modules) · [Changelog](CHANGELOG.md)
 
@@ -32,7 +32,30 @@ Parts come from self-contained glTF or GLB files, through `characters.ImportGLTF
 
 Compile timed morph tracks with `actor.Compile(tracks)`. Use weights from 0 to 1 and absolute clip times. Call `pose = clip.Sample(cursor, pose)` on playback or seek. Start with a nil slice and reuse it per reader.
 
-Combine expression tracks, blinks, gaze and timed visemes with `actor.Perform(script)` and call `perf.Sample(cursor, &frame)`. Speech owns the mouth while a viseme is active, blinks own the lids and expression the rest; `Script.Order` changes that precedence. Gaze turns the eyes within their limits and returns the remainder as a clamped head offset. `Performer` samples any `Body` at the same cursor and leaves its pose unchanged. Frames depend only on the cursor, so replay, seek and pause match a continuous run.
+Combine expression tracks, blinks, gaze and timed visemes with `actor.Perform(script)` and call `perf.Sample(cursor, &frame)`. Speech owns the mouth while a viseme is active, blinks own the lids and expression the rest; `Script.Order` changes that precedence. Gaze turns the eyes within their limits and returns the remainder as a clamped head offset. `Performer` samples any `Body` at the same cursor and leaves its pose unchanged. Frames depend only on the cursor, so replay, seek and pause match a continuous run. `perf.Length()` is when the last of it is over.
+
+## In a game
+
+The plugin [`presence`](presence) puts characters in a running Trogon App: parts to see, joints to move and a face that plays.
+
+```go
+cfg := presence.DefaultConfig()
+cfg.Rigs = []presence.Rig{{Rig: rig, Joints: joints}} // presence.Joints(model) reads them
+cfg.Parts = []presence.Part{{Part: coat, Mesh: coatMesh, Skin: heroModel}, {Part: face, Mesh: faceMesh, Skin: heroModel}}
+cfg.Presets = []presence.Preset{{Rig: rig.ID, Preset: guide}}
+cfg.Scripts = map[string]characters.Script{"greet": greet}
+app := core.NewApp(world.New(), assets, render, scenerender.New(...), presence.New(cfg))
+```
+
+Give an entity with a transform a `characters.character` that names the preset and a script ([example](presence/example_test.go)). Then:
+
+- Each part is an ordinary `gfx.mesh_instance` entity. Another preset replaces only the parts that differ. One that the game destroys stays gone. Without its character a part goes in the next tick.
+- Each tick moves the script's cursor on and writes its weights to the `gfx.morph_weights` of every part, by name. `Play`, `Seek`, `Playing` and `Loop` control it. The cursor is in the component and counts ticks, so replays, saves and restored checkpoints give the same weights, with a renderer or without.
+- Each joint is an entity with a `world.transform` relative to its parent. Move them after `characters.perform` and before `world.propagate`; `Cast.Joints` finds them. Rigid parts hang on the joint of their slot's `attach`.
+- The gaze is in the component's `eyes` and `head`, yaw and pitch. `presence.Turn` makes a rotation of either, for you to put on the joints.
+- Parts with a `Skin` are drawn with one palette for each character. The renderer takes 64 palettes; of more characters the nearest get one, and the rest stand at rest. Name other systems that fill the frame packet, such as `terrain.draw`, in `cfg.DrawAfter`.
+
+`presence.Of(w)` answers for a world: `Frame`, `Done`, and `Err` with the preset, part, morph or script that is unknown. Such a character is logged once. Edit worlds show no characters, because only ticks make them.
 
 ## Test
 
