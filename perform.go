@@ -6,6 +6,8 @@ import (
 	"slices"
 	"sort"
 	"time"
+
+	"github.com/trogonengine/core/exact"
 )
 
 // Layer names a morph source in a performance.
@@ -347,7 +349,7 @@ func (p *Performance) sampleGaze(at time.Duration) (eyes, head Angles) {
 			v[i] = mix(a.Target[i], b.Target[i], t)
 		}
 	}
-	want := Angles{Yaw: math.Atan2(v[0], v[2]), Pitch: math.Atan2(v[1], math.Hypot(v[0], v[2]))}
+	want := Angles{Yaw: exact.Atan2(v[0], v[2]), Pitch: exact.Atan2(v[1], exact.Hypot(v[0], v[2]))}
 	eyes = Angles{clamp(want.Yaw, p.gaze.Eyes.Yaw), clamp(want.Pitch, p.gaze.Eyes.Pitch)}
 	head = Angles{clamp(want.Yaw-eyes.Yaw, p.gaze.Head.Yaw), clamp(want.Pitch-eyes.Pitch, p.gaze.Head.Pitch)}
 	return eyes, head

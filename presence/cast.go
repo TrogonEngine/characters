@@ -3,7 +3,6 @@ package presence
 import (
 	"errors"
 	"fmt"
-	"math"
 	"slices"
 	"uuid"
 
@@ -11,6 +10,7 @@ import (
 	"github.com/trogonengine/characters"
 	"github.com/trogonengine/core"
 	"github.com/trogonengine/core/contracts/world"
+	"github.com/trogonengine/core/exact"
 )
 
 // Cast answers questions about the characters of one world: the resource
@@ -137,7 +137,7 @@ func (c *Cast) Joints(id uuid.UUID, dst []world.Entity) []world.Entity {
 // at rest times r⁻¹·t·r looks there.
 func Turn(gaze mgl32.Vec2) mgl32.Quat {
 	half := func(a float32) (sin, cos float32) {
-		s, c := math.Sincos(float64(a) / 2)
+		s, c := exact.Sincos(float64(a) / 2)
 		return float32(s), float32(c)
 	}
 	ys, yc := half(gaze[0])
