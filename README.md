@@ -1,24 +1,47 @@
 # Trogon Characters
 
-Assemble modular characters and sample facial animation at the audio cursor. The [dialogue example](examples/dialogue/main.go) uses synthetic parts and runs without graphics or audio hardware.
+Assemble characters from interchangeable parts and play their faces: expressions, blinks, gaze and speech, all sampled at the audio cursor. It needs no renderer, audio device or asset loader.
+
+[Guide](https://trogonengine.github.io/guide/#characters) · [All modules](https://trogonengine.github.io/#modules) · [Changelog](CHANGELOG.md)
+
+## Install
+
+```sh
+go get github.com/trogonengine/characters@latest
+```
+
+Needs Go 1.27 or later.
+
+## Try it
 
 ```sh
 go run ./examples/dialogue
-go test ./...
 ```
 
-Use Go 1.27.1. Call `characters.Assemble(rig, catalog, preset)` with one compatible part per required slot. Supply stable IDs, bind poses, sources and rights. Load `actor.Parts()` and save `actor.Preset()` as JSON.
+The [dialogue example](examples/dialogue/main.go) samples a performance on a synthetic character.
 
-Import parts from self-contained glTF or GLB with `characters.ImportGLTF(data, opts)`. Each mesh node becomes a part with ID `<source>#<node name>` in the slot named by its `slot` extra. Morph names come from the mesh's `targetNames` extra. The rig adopts the file's bind pose on first import; later imports with a different bind pose fail. A slot's `attach` joint must skin or parent its parts. Pass the previous parts as `opts.Previous` to reject reimports that drop a part or morph.
+## Assemble a character
+
+Call `characters.Assemble(rig, catalog, preset)` with one compatible part per required slot. Supply stable IDs, bind poses, sources and rights. Load `actor.Parts()` and save `actor.Preset()` as JSON.
+
+## Import parts
+
+Parts come from self-contained glTF or GLB files, through `characters.ImportGLTF(data, opts)`. Each mesh node becomes a part with ID `<source>#<node name>` in the slot named by its `slot` extra. Morph names come from the mesh's `targetNames` extra. The rig adopts the file's bind pose on first import; later imports with a different bind pose fail. A slot's `attach` joint must skin or parent its parts. Pass the previous parts as `opts.Previous` to reject reimports that drop a part or morph.
+
+## Play a face
 
 Compile timed morph tracks with `actor.Compile(tracks)`. Use weights from 0 to 1 and absolute clip times. Call `pose = clip.Sample(cursor, pose)` on playback or seek. Start with a nil slice and reuse it per reader.
 
 Combine expression tracks, blinks, gaze and timed visemes with `actor.Perform(script)` and call `perf.Sample(cursor, &frame)`. Speech owns the mouth while a viseme is active, blinks own the lids and expression the rest; `Script.Order` changes that precedence. Gaze turns the eyes within their limits and returns the remainder as a clamped head offset. `Performer` samples any `Body` at the same cursor and leaves its pose unchanged. Frames depend only on the cursor, so replay, seek and pause match a continuous run.
 
-## Releases
+## Test
 
-This module has its own [version](VERSION). A release tag must match that file. The [SDK](https://github.com/TrogonEngine/trogon) tests compatible updates before adopting them.
+```sh
+go test ./...
+```
 
-[Changelog](CHANGELOG.md) · [Release policy](https://github.com/TrogonEngine/trogon/blob/main/docs/versions.md)
+## Releases and license
 
-[MIT license](LICENSE)
+Trogon is before 1.0, so a release can change an API or a file format in place. Each module has its own [version](VERSION) and tag. The [SDK](https://github.com/TrogonEngine/trogon) tests updates before it adopts them. See the [release policy](https://github.com/TrogonEngine/trogon/blob/main/docs/versions.md).
+
+[MIT](LICENSE).
