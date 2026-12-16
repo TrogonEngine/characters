@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.1.0-alpha.5 - 2026-12-16
+
+### Added
+
+- feat(presence): pose crowds, and far characters for less ([#11](https://github.com/TrogonEngine/characters/pull/11))
+- feat(presence): put characters in a running world ([#9](https://github.com/TrogonEngine/characters/pull/9))
+
+### Fixed
+
+- fix: the same gaze on every processor ([#12](https://github.com/TrogonEngine/characters/pull/12))
+
+[Full comparison](https://github.com/TrogonEngine/characters/compare/v0.1.0-alpha.4...v0.1.0-alpha.5)
+
 ## v0.1.0-alpha.4 - 2026-12-15
 
 ### Changed
