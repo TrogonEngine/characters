@@ -2,7 +2,7 @@
 
 Assemble characters from interchangeable parts and play their faces: expressions, blinks, gaze and speech, all sampled at the audio cursor. It needs no renderer, audio device or asset loader.
 
-[Guide](https://trogonengine.github.io/guide/#characters) · [All modules](https://trogonengine.github.io/#modules) · [Changelog](CHANGELOG.md)
+[Documentation](https://trogonengine.github.io/docs/characters/) · [All modules](https://trogonengine.github.io/docs/#modules) · [Changelog](CHANGELOG.md)
 
 ## Install
 
