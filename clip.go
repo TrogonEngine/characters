@@ -81,7 +81,7 @@ func (c *Clip) apply(at time.Duration, dst []Weight) {
 		default:
 			a, b := keys[j-1], keys[j]
 			t := float64(at-a.At) / float64(b.At-a.At)
-			dst[i].Value = a.Value + (b.Value-a.Value)*t
+			dst[i].Value = mix(a.Value, b.Value, t)
 		}
 	}
 }
