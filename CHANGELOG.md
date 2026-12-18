@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.0-alpha.6 - 2026-12-18
+
+### Changed
+
+- Connect Trogon Characters to the GitHub Pages guides ([#14](https://github.com/TrogonEngine/characters/pull/14))
+
+[Full comparison](https://github.com/TrogonEngine/characters/compare/v0.1.0-alpha.5...v0.1.0-alpha.6)
+
 ## v0.1.0-alpha.5 - 2026-12-16
 
 ### Added
